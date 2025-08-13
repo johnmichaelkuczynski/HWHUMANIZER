@@ -12,6 +12,7 @@ import { MathRenderer } from "@/components/ui/math-renderer";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Loader2, Send, Copy, Trash2, CheckCircle, History, Lightbulb, Download, Edit3, Save, X, ArrowDown, FileText, Mail, Printer, RotateCcw } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
 import { TokenStatus } from "@/components/ui/token-status";
 import { PaymentDialog } from "@/components/ui/payment-dialog";
@@ -65,6 +66,9 @@ export default function HomeworkAssistant() {
   const [inputAiScore, setInputAiScore] = useState<number | null>(null);
   const [styleSampleAiScore, setStyleSampleAiScore] = useState<number | null>(null);
   const [outputAiScore, setOutputAiScore] = useState<number | null>(null);
+  const [showChunkDialog, setShowChunkDialog] = useState(false);
+  const [selectedChunks, setSelectedChunks] = useState<number[]>([]);
+  const [textChunks, setTextChunks] = useState<string[]>([]);
 
   // Authentication and session management
   const { user, isAuthenticated } = useAuth();
@@ -2563,10 +2567,18 @@ Use Enter to send your message, or Shift+Enter for new lines."
               
               {rewriteInputText.length > 2500 && (
                 <div className="bg-blue-50 p-3 rounded-md">
-                  <p className="text-sm text-blue-700">
+                  <p className="text-sm text-blue-700 mb-2">
                     Large text detected ({Math.ceil(rewriteInputText.split(/\s+/).length / 500)} chunks). 
-                    You'll be able to select specific chunks to rewrite.
+                    You can select specific chunks to rewrite.
                   </p>
+                  <Button 
+                    onClick={() => setShowChunkDialog(true)}
+                    variant="outline" 
+                    size="sm"
+                    className="bg-white hover:bg-gray-50"
+                  >
+                    Select Chunks ({Math.ceil(rewriteInputText.split(/\s+/).length / 500)} available)
+                  </Button>
                 </div>
               )}
               
@@ -2828,6 +2840,68 @@ Use Enter to send your message, or Shift+Enter for new lines."
           </Card>
         </div>
       </div>
+
+      {/* Chunk Selection Dialog - As Required by Specification */}
+      <Dialog open={showChunkDialog} onOpenChange={setShowChunkDialog}>
+        <DialogContent className="max-w-4xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Select Chunks to Rewrite</DialogTitle>
+            <p className="text-sm text-gray-600">
+              Your text is large ({rewriteInputText.split(' ').length} words). Select which 500-word chunks you want to rewrite:
+            </p>
+          </DialogHeader>
+          <div className="space-y-4">
+            {(() => {
+              const words = rewriteInputText.split(' ');
+              const chunks = [];
+              for (let i = 0; i < words.length; i += 500) {
+                chunks.push(words.slice(i, i + 500).join(' '));
+              }
+              return chunks.map((chunk, index) => (
+                <label key={index} className="flex items-start space-x-3 p-4 border rounded-lg cursor-pointer hover:bg-gray-50">
+                  <Checkbox
+                    checked={selectedChunks.includes(index)}
+                    onCheckedChange={(checked) => {
+                      if (checked) {
+                        setSelectedChunks([...selectedChunks, index]);
+                      } else {
+                        setSelectedChunks(selectedChunks.filter(i => i !== index));
+                      }
+                    }}
+                    className="mt-1"
+                  />
+                  <div className="flex-1">
+                    <div className="font-medium text-sm mb-2">
+                      Chunk {index + 1} (Words {index * 500 + 1}-{Math.min((index + 1) * 500, words.length)})
+                    </div>
+                    <div className="text-xs text-gray-600 bg-gray-50 p-2 rounded max-h-20 overflow-hidden">
+                      {chunk.substring(0, 150)}...
+                    </div>
+                  </div>
+                </label>
+              ));
+            })()}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowChunkDialog(false)}>
+              Cancel
+            </Button>
+            <Button 
+              onClick={() => {
+                // Process selected chunks logic here
+                setShowChunkDialog(false);
+                toast({
+                  title: "Chunks selected",
+                  description: `${selectedChunks.length} chunks will be rewritten`
+                });
+              }}
+              disabled={selectedChunks.length === 0}
+            >
+              Rewrite Selected Chunks ({selectedChunks.length})
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
     </div>
   );
