@@ -514,7 +514,7 @@ async function extractTextFromWord(buffer: Buffer): Promise<string> {
 }
 
 // Helper function to clean HTML and formatting from text
-function cleanResponse(text: string): string {
+function cleanHtmlResponse(text: string): string {
   return text
     // Remove HTML tags
     .replace(/<[^>]*>/g, '')
@@ -1269,6 +1269,56 @@ async function checkAIDetection(text: string): Promise<any> {
   }
 
   return await response.json();
+}
+
+function cleanResponse(text: string): string {
+  // Clean up common LLM response artifacts
+  return text
+    .replace(/^Here['']?s?\s+(the\s+)?rewritten\s+text:?\s*/i, '')
+    .replace(/^Rewritten\s+text:?\s*/i, '')
+    .replace(/^Here['']?s?\s+the\s+humanized\s+version:?\s*/i, '')
+    .replace(/^\[?\s*Rewritten\s*\]?\s*:?\s*/i, '')
+    .trim();
+}
+
+function countTokens(text: string): number {
+  // Rough token estimation (1 token ≈ 4 characters for English)
+  return Math.ceil(text.length / 4);
+}
+
+function getDefaultStyleSample(): string {
+  return `There are two broad types of relationships: formal and functional.
+Formal relationships hold between descriptions. A description is any statement that can be true or false.
+Example of a formal relationship: The description that a shape is a square cannot be true unless the description that it has four equal sides is true. Therefore, a shape's being a square depends on its having four equal sides.
+
+Functional relationships hold between events or conditions. (An event is anything that happens in time.)
+Example of a functional relationship: A plant cannot grow without water. Therefore, a plant's growth depends on its receiving water.
+
+The first type is structural, i.e., it holds between statements about features.
+The second is operational, i.e., it holds between things in the world as they act or change.
+
+Descriptions as objects of consideration
+The objects of evaluation are descriptions. Something is not evaluated unless it is described, and it is not described unless it can be stated. One can notice non-descriptions — sounds, objects, movements — but in the relevant sense one evaluates descriptions of them.
+
+Relationships not known through direct observation
+Some relationships are known, not through direct observation, but through reasoning. Such relationships are structural, as opposed to observational. Examples of structural relationships are:
+
+If A, then A or B.
+
+All tools require some form of use.
+
+Nothing can be both moving and perfectly still.
+
+There are no rules without conditions.
+
+1 obviously expresses a relationship; 2–4 do so less obviously, as their meanings are:
+
+2*. A tool's being functional depends on its being usable.
+3*. An object's being both moving and still depends on contradictory conditions, which cannot occur together.
+4*. The existence of rules depends on the existence of conditions to which they apply.
+
+Structural truth and structural understanding
+Structural understanding is always understanding of relationships. Observational understanding can be either direct or indirect; the same is true of structural understanding.`;
 }
 
 // HTML to PDF conversion using Puppeteer
@@ -2174,7 +2224,7 @@ Respond with the refined solution only:`;
 
       res.json({
         success: true,
-        refinedSolution: cleanResponse(refinedResult.response),
+        refinedSolution: cleanHtmlResponse(refinedResult.response),
         processingTime,
         provider
       });
@@ -3278,6 +3328,179 @@ Please provide an improved solution that addresses the feedback. Maintain proper
     } catch (error: any) {
       console.error('Combined PDF generation error:', error);
       res.status(500).json({ error: error.message || 'Failed to generate combined PDF' });
+    }
+  });
+
+  // Text rewriting endpoints
+  app.post('/api/ai-detection', async (req, res) => {
+    try {
+      const { text } = req.body;
+      
+      if (!text || text.trim().length === 0) {
+        return res.json({ score: 0, success: false, error: 'No text provided' });
+      }
+
+      const result = await checkAIDetection(text);
+      
+      // Convert GPTZero response to percentage score (0-100, higher = more human-like)
+      const humanScore = result.documents?.[0]?.completely_generated_prob !== undefined 
+        ? Math.round((1 - result.documents[0].completely_generated_prob) * 100)
+        : 50; // Default to 50% if unable to determine
+
+      res.json({
+        score: humanScore,
+        success: true
+      });
+    } catch (error) {
+      console.error('AI detection error:', error);
+      res.json({ 
+        score: 0, 
+        success: false, 
+        error: 'AI detection service unavailable' 
+      });
+    }
+  });
+
+  app.post('/api/text-rewrite', async (req, res) => {
+    try {
+      const data = req.body;
+      const sessionId = req.session.userId ? undefined : (req.session.id || generateSessionId());
+      
+      const startTime = Date.now();
+      
+      // Check input length for chunking
+      const wordCount = data.inputText.trim().split(/\s+/).length;
+      const needsChunking = wordCount > 500;
+      
+      let chunks: string[] = [];
+      if (needsChunking) {
+        // Split into 500-word chunks
+        const words = data.inputText.trim().split(/\s+/);
+        for (let i = 0; i < words.length; i += 500) {
+          chunks.push(words.slice(i, i + 500).join(' '));
+        }
+      } else {
+        chunks = [data.inputText];
+      }
+
+      // Get AI detection score for input
+      let inputAiScore: number | undefined;
+      try {
+        const detectionResult = await checkAIDetection(data.inputText);
+        inputAiScore = detectionResult.documents?.[0]?.completely_generated_prob !== undefined 
+          ? Math.round((1 - detectionResult.documents[0].completely_generated_prob) * 100)
+          : undefined;
+      } catch (error) {
+        console.error('Input AI detection failed:', error);
+      }
+
+      // Create rewrite prompt
+      const styleSample = data.styleSample || getDefaultStyleSample();
+      const selectedPresets = data.selectedPresets || [];
+      
+      let rewritePrompt = `You are an expert text rewriter. Your task is to rewrite the given text to make it appear more human-written while preserving all original meaning and content.
+
+ORIGINAL TEXT TO REWRITE:
+${data.inputText}
+
+STYLE SAMPLE TO MIMIC:
+${styleSample}
+
+CUSTOM INSTRUCTIONS:
+${data.customInstructions || 'None'}
+
+SELECTED STYLE PRESETS:
+${selectedPresets.length > 0 ? selectedPresets.join(', ') : 'None'}
+
+CRITICAL INSTRUCTIONS:
+1. Rewrite the text to match the style and tone of the style sample with surgical precision
+2. Preserve ALL original meaning, facts, and content
+3. Apply the selected style presets if any
+4. Make the text appear naturally human-written
+5. Vary sentence structure and length
+6. Use natural language patterns and occasional imperfections
+7. DO NOT add new information or change the core message
+8. Respond with ONLY the rewritten text, no commentary
+
+Rewritten text:`;
+
+      // Process each chunk
+      const processedChunks = [];
+      for (let i = 0; i < chunks.length; i++) {
+        const chunkPrompt = rewritePrompt.replace(data.inputText, chunks[i]);
+        
+        let chunkResult: {response: string};
+        switch (data.llmProvider) {
+          case 'anthropic':
+            chunkResult = await processWithAnthropic(chunkPrompt);
+            break;
+          case 'openai':
+            chunkResult = await processWithOpenAI(chunkPrompt);
+            break;
+          case 'deepseek':
+            chunkResult = await processDirectWithDeepSeek(chunkPrompt);
+            break;
+          case 'perplexity':
+            chunkResult = await processWithPerplexity(chunkPrompt);
+            break;
+          default:
+            chunkResult = await processWithAnthropic(chunkPrompt);
+        }
+
+        const cleanedOutput = cleanResponse(chunkResult.response);
+        processedChunks.push(cleanedOutput);
+      }
+
+      // Combine chunks
+      const finalOutput = processedChunks.join('\n\n');
+      
+      // Get AI detection score for output
+      let outputAiScore: number | undefined;
+      try {
+        const outputDetectionResult = await checkAIDetection(finalOutput);
+        outputAiScore = outputDetectionResult.documents?.[0]?.completely_generated_prob !== undefined 
+          ? Math.round((1 - outputDetectionResult.documents[0].completely_generated_prob) * 100)
+          : undefined;
+      } catch (error) {
+        console.error('Output AI detection failed:', error);
+      }
+
+      const processingTime = Date.now() - startTime;
+
+      // Save to database
+      const rewriteRecord = await storage.createTextRewrite({
+        userId: req.session.userId,
+        sessionId,
+        inputText: data.inputText,
+        styleSample: data.styleSample,
+        customInstructions: data.customInstructions,
+        selectedPresets: data.selectedPresets || [],
+        llmProvider: data.llmProvider,
+        outputText: finalOutput,
+        inputAiScore,
+        outputAiScore,
+        chunkIndex: null,
+        totalChunks: chunks.length,
+        processingTime,
+        inputTokens: countTokens(data.inputText),
+        outputTokens: countTokens(finalOutput)
+      });
+
+      res.json({
+        id: rewriteRecord.id,
+        outputText: finalOutput,
+        inputAiScore,
+        outputAiScore,
+        processingTime,
+        success: true
+      });
+
+    } catch (error) {
+      console.error('Text rewrite error:', error);
+      res.status(500).json({ 
+        error: 'Failed to rewrite text',
+        success: false
+      });
     }
   });
 

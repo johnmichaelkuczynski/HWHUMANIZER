@@ -54,6 +54,18 @@ export default function HomeworkAssistant() {
   const [showPaymentDialog, setShowPaymentDialog] = useState(false);
   const [showAuthDialog, setShowAuthDialog] = useState(false);
 
+  // Text rewriting state variables
+  const [rewriteInputText, setRewriteInputText] = useState("");
+  const [styleSampleText, setStyleSampleText] = useState("");
+  const [customInstructions, setCustomInstructions] = useState("");
+  const [selectedWritingSample, setSelectedWritingSample] = useState("formal-relationships");
+  const [selectedStylePresets, setSelectedStylePresets] = useState<string[]>([]);
+  const [rewriteLlmProvider, setRewriteLlmProvider] = useState("anthropic");
+  const [rewrittenText, setRewrittenText] = useState("");
+  const [inputAiScore, setInputAiScore] = useState<number | null>(null);
+  const [styleSampleAiScore, setStyleSampleAiScore] = useState<number | null>(null);
+  const [outputAiScore, setOutputAiScore] = useState<number | null>(null);
+
   // Authentication and session management
   const { user, isAuthenticated } = useAuth();
   const sessionId = useSession();
@@ -1279,6 +1291,198 @@ ${fullResponse.slice(-1000)}...`;
     });
   };
 
+  // Text rewriting handler functions
+  const handleRewriteFileUpload = async (file: File) => {
+    if (!file) return;
+    
+    const formData = new FormData();
+    formData.append('file', file);
+    
+    try {
+      const response = await fetch('/api/upload', {
+        method: 'POST',
+        body: formData,
+      });
+      
+      if (response.ok) {
+        const data = await response.json();
+        setRewriteInputText(data.extractedText || '');
+        
+        // Auto-run AI detection on input
+        if (data.extractedText) {
+          getAiScore(data.extractedText, setInputAiScore);
+        }
+      }
+    } catch (error) {
+      console.error('Error processing file:', error);
+    }
+  };
+
+  const handleStyleSampleFileUpload = async (file: File) => {
+    if (!file) return;
+    
+    const formData = new FormData();
+    formData.append('file', file);
+    
+    try {
+      const response = await fetch('/api/upload', {
+        method: 'POST',
+        body: formData,
+      });
+      
+      if (response.ok) {
+        const data = await response.json();
+        setStyleSampleText(data.extractedText || '');
+        
+        // Auto-run AI detection on style sample
+        if (data.extractedText) {
+          getAiScore(data.extractedText, setStyleSampleAiScore);
+        }
+      }
+    } catch (error) {
+      console.error('Error processing file:', error);
+    }
+  };
+
+  const getAiScore = async (text: string, setScore: (score: number | null) => void) => {
+    if (!text || text.trim().length < 50) {
+      setScore(null);
+      return;
+    }
+    
+    try {
+      const response = await fetch('/api/ai-detection', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text }),
+      });
+      
+      if (response.ok) {
+        const data = await response.json();
+        setScore(data.success ? data.score : null);
+      }
+    } catch (error) {
+      console.error('Error getting AI score:', error);
+      setScore(null);
+    }
+  };
+
+  const handleRewriteText = async () => {
+    if (!rewriteInputText.trim()) return;
+    
+    setIsRewriting(true);
+    
+    try {
+      // Use selected writing sample if no custom style sample
+      let finalStyleSample = styleSampleText;
+      if (!finalStyleSample && selectedWritingSample) {
+        finalStyleSample = getWritingSampleText(selectedWritingSample);
+      }
+      
+      const response = await fetch('/api/text-rewrite', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          inputText: rewriteInputText,
+          styleSample: finalStyleSample,
+          customInstructions,
+          selectedPresets: selectedStylePresets,
+          llmProvider: rewriteLlmProvider,
+        }),
+      });
+      
+      if (response.ok) {
+        const data = await response.json();
+        if (data.success) {
+          setRewrittenText(data.outputText);
+          setInputAiScore(data.inputAiScore);
+          setOutputAiScore(data.outputAiScore);
+        } else {
+          alert('Failed to rewrite text: ' + (data.error || 'Unknown error'));
+        }
+      } else {
+        alert('Failed to rewrite text');
+      }
+    } catch (error) {
+      console.error('Error rewriting text:', error);
+      alert('Error rewriting text');
+    } finally {
+      setIsRewriting(false);
+    }
+  };
+
+  const handleReRewrite = () => {
+    setRewriteInputText(rewrittenText);
+    setRewrittenText('');
+    setInputAiScore(outputAiScore);
+    setOutputAiScore(null);
+  };
+
+  const downloadRewrittenText = (format: 'txt' | 'pdf' | 'docx') => {
+    if (!rewrittenText) return;
+    
+    if (format === 'txt') {
+      const blob = new Blob([rewrittenText], { type: 'text/plain' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'rewritten-text.txt';
+      a.click();
+      URL.revokeObjectURL(url);
+    } else if (format === 'pdf' || format === 'docx') {
+      // For now, download as text. PDF/DOCX generation can be added later
+      const blob = new Blob([rewrittenText], { type: 'text/plain' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `rewritten-text.${format === 'pdf' ? 'txt' : 'txt'}`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+  };
+
+  const getWritingSampleText = (sampleId: string): string => {
+    const samples = {
+      'formal-relationships': `There are two broad types of relationships: formal and functional.
+Formal relationships hold between descriptions. A description is any statement that can be true or false.
+Example of a formal relationship: The description that a shape is a square cannot be true unless the description that it has four equal sides is true. Therefore, a shape's being a square depends on its having four equal sides.
+
+Functional relationships hold between events or conditions. (An event is anything that happens in time.)
+Example of a functional relationship: A plant cannot grow without water. Therefore, a plant's growth depends on its receiving water.
+
+The first type is structural, i.e., it holds between statements about features.
+The second is operational, i.e., it holds between things in the world as they act or change.`,
+      
+      'explanatory-efficiency': `The alternative account of explanatory efficiency is that it consists in the maximization of understanding per unit of cognitive effort. This differs from the traditional view that efficiency is simply about parsimony or simplicity. Understanding involves grasping relationships, patterns, and mechanisms that allow prediction and control.
+
+Cognitive effort includes not just the mental work required to process information, but also the resources needed to maintain and apply knowledge over time. An efficient explanation is one that provides significant insight with minimal cognitive overhead.
+
+This account suggests that explanatory virtues like unification, precision, and scope contribute to efficiency insofar as they enhance understanding while keeping cognitive costs manageable. Sometimes a more complex explanation can be more efficient if it dramatically increases understanding.`,
+
+      'rational-belief': `Rational belief formation requires attention to the underlying structure of evidence and reasoning. It's not enough to simply accumulate facts or follow logical rules mechanically. Instead, rational agents must develop sensitivity to the quality and relevance of evidence, the strength of inferential connections, and the broader epistemic context.
+
+The structure of rational belief involves hierarchical organization where some beliefs provide foundational support for others. Core beliefs about fundamental features of reality constrain and guide the formation of more specific beliefs. This creates a web of mutual support rather than a linear chain of justification.
+
+Moreover, rational belief formation is dynamic and responsive to new evidence. It requires mechanisms for updating beliefs, resolving conflicts, and maintaining coherence across different domains of knowledge.`,
+
+      'hume-induction': `Hume's problem of induction reveals a fundamental gap in our attempts to justify inductive reasoning through logic alone. The problem is not merely that induction cannot be proven valid, but that any attempt to justify induction must either be circular (using induction to justify induction) or rely on premises that are themselves inductively supported.
+
+The logic of explanation intersects with this problem because explanatory reasoning often involves inductive generalizations from observed patterns. When we explain why something happened by citing general laws or regularities, we implicitly assume these patterns will continue to hold.
+
+Yet this does not necessarily undermine explanatory practice. Perhaps the value of explanation lies not in providing certain knowledge but in organizing our understanding in ways that facilitate prediction, control, and further inquiry. The explanatory stance may be justified pragmatically even if it cannot be vindicated purely logically.`,
+
+      'explanatory-goodness': `Explanatory goodness and explanatory correctness can come apart in important ways. A good explanation is one that satisfies our explanatory interests and enhances understanding, while a correct explanation is one that accurately represents the causal or other relevant structures in the world.
+
+Sometimes false explanations can be better than true ones for particular purposes. A simplified model that captures key relationships may provide more insight than a complex but accurate description that overwhelms our cognitive capacities. The idealized gas law explains many phenomena despite being strictly false.
+
+Conversely, correct explanations can be poor if they fail to illuminate the phenomena in question. A complete microphysical description of a biological process might be accurate but explanatorily worthless for someone trying to understand the organism's behavior.
+
+This suggests that explanatory evaluation involves multiple dimensions that may not always align. The challenge is understanding when and why these dimensions diverge, and how to balance accuracy against other explanatory virtues.`
+    };
+    
+    return samples[sampleId as keyof typeof samples] || samples['formal-relationships'];
+  };
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 to-blue-50">
       {/* Header */}
@@ -2323,6 +2527,307 @@ Use Enter to send your message, or Shift+Enter for new lines."
           setTimeout(() => setShowPaymentDialog(true), 500);
         }}
       />
+
+      {/* Text Rewriting Section - NEW FUNCTIONALITY BELOW EXISTING INTERFACE */}
+      <div className="mt-12 border-t pt-8">
+        <h2 className="text-2xl font-bold mb-6 text-center">AI Text Humanizer</h2>
+        <p className="text-sm text-gray-600 mb-6 text-center">Convert AI-written text to appear more human-written using advanced style analysis and rewriting techniques.</p>
+        
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* Box A: Input Text */}
+          <Card className="p-6">
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <h3 className="text-lg font-semibold">Box A: Text to Rewrite</h3>
+                {inputAiScore !== null && (
+                  <div className="text-sm font-medium">
+                    AI Score: <span className={inputAiScore > 70 ? 'text-green-600' : 'text-red-600'}>
+                      {inputAiScore}% Human
+                    </span>
+                  </div>
+                )}
+              </div>
+              
+              <Textarea
+                value={rewriteInputText}
+                onChange={(e) => setRewriteInputText(e.target.value)}
+                placeholder="Paste or type the AI-written text you want to humanize..."
+                className="min-h-[300px] resize-none"
+              />
+              
+              <FileUpload
+                onFileSelect={handleRewriteFileUpload}
+                accept=".pdf,.doc,.docx,.txt"
+                className="mt-2"
+              />
+              
+              {rewriteInputText.length > 2500 && (
+                <div className="bg-blue-50 p-3 rounded-md">
+                  <p className="text-sm text-blue-700">
+                    Large text detected ({Math.ceil(rewriteInputText.split(/\s+/).length / 500)} chunks). 
+                    You'll be able to select specific chunks to rewrite.
+                  </p>
+                </div>
+              )}
+              
+              {/* Custom Instructions Box */}
+              <div className="mt-4">
+                <label className="text-sm font-medium mb-2 block">Custom Instructions (Optional)</label>
+                <Textarea
+                  value={customInstructions}
+                  onChange={(e) => setCustomInstructions(e.target.value)}
+                  placeholder="Add specific instructions for how the text should be rewritten..."
+                  className="min-h-[80px] resize-none"
+                />
+              </div>
+            </div>
+          </Card>
+
+          {/* Box B: Style Sample */}
+          <Card className="p-6">
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <h3 className="text-lg font-semibold">Box B: Style Sample</h3>
+                {styleSampleAiScore !== null && (
+                  <div className="text-sm font-medium">
+                    AI Score: <span className={styleSampleAiScore > 70 ? 'text-green-600' : 'text-red-600'}>
+                      {styleSampleAiScore}% Human
+                    </span>
+                  </div>
+                )}
+              </div>
+              
+              <Textarea
+                value={styleSampleText}
+                onChange={(e) => setStyleSampleText(e.target.value)}
+                placeholder="Paste human-written text whose style should be mimicked..."
+                className="min-h-[300px] resize-none"
+              />
+              
+              <FileUpload
+                onFileSelect={handleStyleSampleFileUpload}
+                accept=".pdf,.doc,.docx,.txt"
+                className="mt-2"
+              />
+              
+              {/* Writing Samples Dropdown */}
+              <div className="mt-4">
+                <label className="text-sm font-medium mb-2 block">Or Select a Pre-made Sample</label>
+                <Select value={selectedWritingSample} onValueChange={setSelectedWritingSample}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Choose a writing sample..." />
+                  </SelectTrigger>
+                  <SelectContent className="max-h-60">
+                    <SelectItem value="formal-relationships">Formal and Functional Relationships (Default)</SelectItem>
+                    <SelectItem value="explanatory-efficiency">Alternative Account of Explanatory Efficiency</SelectItem>
+                    <SelectItem value="rational-belief">Rational Belief and Underlying Structure</SelectItem>
+                    <SelectItem value="hume-induction">Hume, Induction, and Logic of Explanation</SelectItem>
+                    <SelectItem value="explanatory-goodness">Explanatory Goodness vs Correctness</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          </Card>
+
+          {/* Box C: Rewritten Output */}
+          <Card className="p-6">
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <h3 className="text-lg font-semibold">Box C: Rewritten Text</h3>
+                {outputAiScore !== null && (
+                  <div className="text-sm font-medium">
+                    AI Score: <span className={outputAiScore > 70 ? 'text-green-600' : 'text-red-600'}>
+                      {outputAiScore}% Human
+                    </span>
+                  </div>
+                )}
+              </div>
+              
+              <div className="min-h-[300px] p-4 border rounded-md bg-gray-50">
+                {isRewriting ? (
+                  <div className="flex items-center justify-center h-full">
+                    <Loader2 className="w-6 h-6 animate-spin mr-2" />
+                    <span>Rewriting text...</span>
+                  </div>
+                ) : rewrittenText ? (
+                  <div className="space-y-4">
+                    <div className="whitespace-pre-wrap text-sm">{rewrittenText}</div>
+                    
+                    {/* Download Options */}
+                    <div className="flex space-x-2 pt-4 border-t">
+                      <Button 
+                        onClick={() => downloadRewrittenText('txt')}
+                        variant="outline" 
+                        size="sm"
+                      >
+                        <Download className="w-4 h-4 mr-1" />
+                        TXT
+                      </Button>
+                      <Button 
+                        onClick={() => downloadRewrittenText('pdf')}
+                        variant="outline" 
+                        size="sm"
+                      >
+                        <Download className="w-4 h-4 mr-1" />
+                        PDF
+                      </Button>
+                      <Button 
+                        onClick={() => downloadRewrittenText('docx')}
+                        variant="outline" 
+                        size="sm"
+                      >
+                        <Download className="w-4 h-4 mr-1" />
+                        DOCX
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-center h-full text-gray-400">
+                    Rewritten text will appear here...
+                  </div>
+                )}
+              </div>
+              
+              {/* Re-rewrite Button */}
+              {rewrittenText && (
+                <Button 
+                  onClick={handleReRewrite}
+                  disabled={isRewriting}
+                  variant="outline"
+                  className="w-full"
+                >
+                  <RotateCcw className="w-4 h-4 mr-2" />
+                  Re-rewrite This Text
+                </Button>
+              )}
+            </div>
+          </Card>
+        </div>
+        
+        {/* Controls Section */}
+        <div className="mt-6 grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {/* LLM Provider and Style Presets */}
+          <Card className="p-6">
+            <div className="space-y-4">
+              <div>
+                <label className="text-sm font-medium mb-2 block">LLM Provider</label>
+                <Select value={rewriteLlmProvider} onValueChange={setRewriteLlmProvider}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="anthropic">Anthropic (Default)</SelectItem>
+                    <SelectItem value="openai">OpenAI</SelectItem>
+                    <SelectItem value="deepseek">DeepSeek</SelectItem>
+                    <SelectItem value="perplexity">Perplexity</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              
+              <Button 
+                onClick={handleRewriteText}
+                disabled={!rewriteInputText.trim() || isRewriting}
+                className="w-full"
+              >
+                {isRewriting && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+                Rewrite Text
+              </Button>
+            </div>
+          </Card>
+          
+          {/* Style Presets */}
+          <Card className="p-6">
+            <div className="space-y-4">
+              <h4 className="font-medium">Style Presets</h4>
+              <div className="text-xs text-gray-600 mb-2">
+                Options 1-8 are most effective for humanization
+              </div>
+              
+              <div className="space-y-2 max-h-60 overflow-y-auto">
+                {/* Most Important Presets (1-8) */}
+                <div className="bg-yellow-50 p-2 rounded border">
+                  <div className="text-xs font-medium text-yellow-800 mb-2">Most Effective for Humanizing:</div>
+                  {[
+                    { id: 'mixed-cadence', label: 'Mixed cadence + clause sprawl', desc: 'Alternate short and long sentences; allow some long sentences to wander with extra clauses.' },
+                    { id: 'asymmetric-emphasis', label: 'Asymmetric emphasis', desc: 'Over-elaborate one point; compress or skate past another.' },
+                    { id: 'one-aside', label: 'One aside', desc: 'Add a quick parenthetical or em-dash remark — factual, not jokey.' },
+                    { id: 'hedge-twice', label: 'Hedge twice', desc: 'Use two mild uncertainty markers ("probably," "seems," "roughly," "I think").' },
+                    { id: 'local-disfluency', label: 'Local disfluency', desc: 'Keep one redundant or slightly awkward phrase that still makes sense.' },
+                    { id: 'analogy-injection', label: 'Analogy injection', desc: 'Insert a short, concrete comparison to something unrelated but illustrative.' },
+                    { id: 'topic-snap', label: 'Topic snap', desc: 'Abruptly shift focus once, then return.' },
+                    { id: 'friction-detail', label: 'Friction detail', desc: 'Drop in a small, seemingly unnecessary but real-world-plausible detail.' }
+                  ].map((preset) => (
+                    <label key={preset.id} className="flex items-start space-x-2 text-xs cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={selectedStylePresets.includes(preset.id)}
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setSelectedStylePresets([...selectedStylePresets, preset.id]);
+                          } else {
+                            setSelectedStylePresets(selectedStylePresets.filter(p => p !== preset.id));
+                          }
+                        }}
+                        className="mt-1"
+                      />
+                      <div>
+                        <div className="font-medium">{preset.label}</div>
+                        <div className="text-gray-500 text-xs">{preset.desc}</div>
+                      </div>
+                    </label>
+                  ))}
+                </div>
+                
+                {/* Additional Style Options */}
+                <div className="space-y-1">
+                  <div className="text-xs font-medium text-gray-700 mb-1">Additional Options:</div>
+                  {[
+                    { id: 'compression-light', label: 'Compression — light (−15%)', desc: 'Cut filler; merge short clauses; keep meaning.' },
+                    { id: 'compression-medium', label: 'Compression — medium (−30%)', desc: 'Trim hard; delete throat-clearing; tighten syntax.' },
+                    { id: 'compression-heavy', label: 'Compression — heavy (−45%)', desc: 'Sever redundancies; collapse repeats; keep core claims.' },
+                    { id: 'decrease-50', label: 'Decrease by 50%', desc: 'Reduce the length by half while preserving meaning.' },
+                    { id: 'increase-150', label: 'Increase by 150%', desc: 'Expand the text to 150% longer with additional detail and elaboration.' },
+                    { id: 'mixed-cadence-alt', label: 'Mixed cadence', desc: 'Alternate 5–35-word sentences; no uniform rhythm.' },
+                    { id: 'clause-surgery', label: 'Clause surgery', desc: 'Reorder main/subordinate clauses in 30% of sentences.' },
+                    { id: 'front-load-claim', label: 'Front-load claim', desc: 'Put the main conclusion in sentence 1; support follows.' },
+                    { id: 'back-load-claim', label: 'Back-load claim', desc: 'Delay the conclusion to the final 2–3 sentences.' },
+                    { id: 'imply-one-step', label: 'Imply one step', desc: 'Omit an obvious inferential step; leave it implicit.' },
+                    { id: 'conditional-framing', label: 'Conditional framing', desc: 'Recast one key sentence as "If/Unless …, then …".' },
+                    { id: 'deflate-jargon', label: 'Deflate jargon', desc: 'Swap nominalizations for verbs where safe (e.g., "utilization" → "use").' },
+                    { id: 'kill-stock-transitions', label: 'Kill stock transitions', desc: 'Delete "Moreover/Furthermore/In conclusion" everywhere.' },
+                    { id: 'hedge-once', label: 'Hedge once', desc: 'Use exactly one: "probably/roughly/more or less."' },
+                    { id: 'drop-intensifiers', label: 'Drop intensifiers', desc: 'Remove "very/clearly/obviously/significantly."' },
+                    { id: 'concrete-benchmark', label: 'Concrete benchmark', desc: 'Replace one vague scale with a testable one (e.g., "enough to X").' },
+                    { id: 'cull-repeats', label: 'Cull repeats', desc: 'Delete duplicated sentences/ideas; keep the strongest instance.' },
+                    { id: 'no-lists', label: 'No lists', desc: 'Force continuous prose; remove bullets/numbering.' },
+                    { id: 'lean-sharp', label: 'Lean & Sharp', desc: 'Compression-medium + mixed cadence + imply one step + kill stock transitions.' },
+                    { id: 'analytic', label: 'Analytic', desc: 'Clause surgery + front-load claim + scope check + exact nouns + no lists.' }
+                  ].map((preset) => (
+                    <label key={preset.id} className="flex items-start space-x-2 text-xs cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={selectedStylePresets.includes(preset.id)}
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setSelectedStylePresets([...selectedStylePresets, preset.id]);
+                          } else {
+                            setSelectedStylePresets(selectedStylePresets.filter(p => p !== preset.id));
+                          }
+                        }}
+                        className="mt-1"
+                      />
+                      <div>
+                        <div className="font-medium">{preset.label}</div>
+                        <div className="text-gray-500 text-xs">{preset.desc}</div>
+                      </div>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </Card>
+        </div>
+      </div>
 
     </div>
   );

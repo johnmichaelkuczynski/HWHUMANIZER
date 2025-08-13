@@ -174,3 +174,77 @@ export type InsertDailyUsage = z.infer<typeof insertDailyUsageSchema>;
 export type User = typeof users.$inferSelect;
 export type TokenUsage = typeof tokenUsage.$inferSelect;
 export type DailyUsage = typeof dailyUsage.$inferSelect;
+
+// Text rewriting table for AI humanization
+export const textRewrites = pgTable("text_rewrites", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").references(() => users.id, { onDelete: "cascade" }),
+  sessionId: text("session_id"), // for anonymous users
+  inputText: text("input_text").notNull(),
+  styleSample: text("style_sample"),
+  customInstructions: text("custom_instructions"),
+  selectedPresets: text("selected_presets").array(), // array of selected style presets
+  llmProvider: text("llm_provider").notNull().default("anthropic"),
+  outputText: text("output_text"),
+  inputAiScore: integer("input_ai_score"), // GPTZero score for input (0-100)
+  outputAiScore: integer("output_ai_score"), // GPTZero score for output (0-100)
+  chunkIndex: integer("chunk_index"), // for chunked processing
+  totalChunks: integer("total_chunks"),
+  processingTime: integer("processing_time"), // in milliseconds
+  inputTokens: integer("input_tokens"),
+  outputTokens: integer("output_tokens"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertTextRewriteSchema = createInsertSchema(textRewrites).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertTextRewrite = z.infer<typeof insertTextRewriteSchema>;
+export type TextRewrite = typeof textRewrites.$inferSelect;
+
+// Text rewrite request/response schemas
+export const textRewriteRequestSchema = z.object({
+  inputText: z.string().min(1),
+  styleSample: z.string().optional(),
+  customInstructions: z.string().optional(),
+  selectedPresets: z.array(z.string()).optional(),
+  llmProvider: z.enum(['anthropic', 'openai', 'deepseek', 'perplexity']).default('anthropic'),
+  sessionId: z.string().optional(),
+});
+
+export type TextRewriteRequest = z.infer<typeof textRewriteRequestSchema>;
+
+export const textRewriteResponseSchema = z.object({
+  id: z.number(),
+  outputText: z.string(),
+  inputAiScore: z.number().optional(),
+  outputAiScore: z.number().optional(),
+  processingTime: z.number(),
+  chunks: z.array(z.object({
+    id: z.number(),
+    index: z.number(),
+    text: z.string(),
+    outputText: z.string().optional(),
+    aiScore: z.number().optional(),
+  })).optional(),
+  success: z.boolean(),
+});
+
+export type TextRewriteResponse = z.infer<typeof textRewriteResponseSchema>;
+
+// AI detection request/response schemas
+export const aiDetectionRequestSchema = z.object({
+  text: z.string().min(1),
+});
+
+export type AiDetectionRequest = z.infer<typeof aiDetectionRequestSchema>;
+
+export const aiDetectionResponseSchema = z.object({
+  score: z.number(), // 0-100, where higher = more human-like
+  success: z.boolean(),
+  error: z.string().optional(),
+});
+
+export type AiDetectionResponse = z.infer<typeof aiDetectionResponseSchema>;

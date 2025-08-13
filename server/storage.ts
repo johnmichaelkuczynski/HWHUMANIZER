@@ -1,4 +1,4 @@
-import { assignments, users, tokenUsage, dailyUsage, type Assignment, type InsertAssignment, type User, type InsertUser, type TokenUsage, type InsertTokenUsage, type DailyUsage, type InsertDailyUsage } from "@shared/schema";
+import { assignments, users, tokenUsage, dailyUsage, textRewrites, type Assignment, type InsertAssignment, type User, type InsertUser, type TokenUsage, type InsertTokenUsage, type DailyUsage, type InsertDailyUsage, type TextRewrite, type InsertTextRewrite } from "@shared/schema";
 import { db } from "./db";
 import { eq, isNull, and, sum } from "drizzle-orm";
 
@@ -21,6 +21,12 @@ export interface IStorage {
   getDailyUsage(sessionId: string, date: string): Promise<DailyUsage | undefined>;
   createOrUpdateDailyUsage(sessionId: string, date: string, tokens: number): Promise<void>;
   getUserTokenBalance(userId: number): Promise<number>;
+  
+  // Text rewrite methods
+  createTextRewrite(rewrite: InsertTextRewrite): Promise<TextRewrite>;
+  getTextRewrite(id: number, userId?: number): Promise<TextRewrite | undefined>;
+  getAllTextRewrites(userId?: number): Promise<TextRewrite[]>;
+  deleteTextRewrite(id: number, userId?: number): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -136,6 +142,52 @@ export class DatabaseStorage implements IStorage {
     const user = await this.getUserById(userId);
     return user?.tokenBalance || 0;
   }
+
+  // Text rewrite methods
+  async createTextRewrite(insertRewrite: InsertTextRewrite): Promise<TextRewrite> {
+    const [rewrite] = await db
+      .insert(textRewrites)
+      .values(insertRewrite)
+      .returning();
+    return rewrite;
+  }
+
+  async getTextRewrite(id: number, userId?: number): Promise<TextRewrite | undefined> {
+    const conditions = [eq(textRewrites.id, id)];
+    
+    // SECURITY: Always enforce user isolation for authenticated users
+    if (userId) {
+      conditions.push(eq(textRewrites.userId, userId));
+    }
+    
+    const [rewrite] = await db.select().from(textRewrites).where(and(...conditions));
+    return rewrite || undefined;
+  }
+
+  async getAllTextRewrites(userId?: number): Promise<TextRewrite[]> {
+    const conditions = [];
+    
+    // SECURITY: Always enforce user isolation for authenticated users
+    if (userId) {
+      conditions.push(eq(textRewrites.userId, userId));
+    } else {
+      // For anonymous users, only show rewrites without a userId
+      conditions.push(isNull(textRewrites.userId));
+    }
+    
+    return await db.select().from(textRewrites).where(and(...conditions)).orderBy(textRewrites.createdAt);
+  }
+
+  async deleteTextRewrite(id: number, userId?: number): Promise<void> {
+    const conditions = [eq(textRewrites.id, id)];
+    
+    // SECURITY: Always enforce user isolation for authenticated users
+    if (userId) {
+      conditions.push(eq(textRewrites.userId, userId));
+    }
+    
+    await db.delete(textRewrites).where(and(...conditions));
+  }
 }
 
 export class MemStorage implements IStorage {
@@ -229,6 +281,56 @@ export class MemStorage implements IStorage {
     });
     toDelete.forEach(id => this.assignments.delete(id));
     this.saveToFile();
+  }
+
+  // Stub implementations for required interface methods
+  async createUser(user: InsertUser): Promise<User> {
+    throw new Error('User management not supported in MemStorage');
+  }
+  
+  async getUserByUsername(username: string): Promise<User | undefined> {
+    return undefined;
+  }
+  
+  async getUserById(id: number): Promise<User | undefined> {
+    return undefined;
+  }
+  
+  async updateUserTokenBalance(userId: number, balance: number): Promise<void> {
+    // No-op
+  }
+  
+  async createTokenUsage(usage: InsertTokenUsage): Promise<TokenUsage> {
+    throw new Error('Token usage tracking not supported in MemStorage');
+  }
+  
+  async getDailyUsage(sessionId: string, date: string): Promise<DailyUsage | undefined> {
+    return undefined;
+  }
+  
+  async createOrUpdateDailyUsage(sessionId: string, date: string, tokens: number): Promise<void> {
+    // No-op
+  }
+  
+  async getUserTokenBalance(userId: number): Promise<number> {
+    return 0;
+  }
+
+  // Text rewrite methods - stub implementations
+  async createTextRewrite(rewrite: InsertTextRewrite): Promise<TextRewrite> {
+    throw new Error('Text rewrite functionality not supported in MemStorage');
+  }
+  
+  async getTextRewrite(id: number, userId?: number): Promise<TextRewrite | undefined> {
+    return undefined;
+  }
+  
+  async getAllTextRewrites(userId?: number): Promise<TextRewrite[]> {
+    return [];
+  }
+  
+  async deleteTextRewrite(id: number, userId?: number): Promise<void> {
+    // No-op
   }
 }
 
