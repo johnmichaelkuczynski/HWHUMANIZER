@@ -1256,28 +1256,43 @@ async function checkAIDetection(text: string): Promise<any> {
   const response = await fetch('https://api.gptzero.me/v2/predict/text', {
     method: 'POST',
     headers: {
-      'Authorization': `Bearer ${process.env.GPTZERO_API_KEY}`,
+      'Accept': 'application/json',
       'Content-Type': 'application/json',
+      'x-api-key': process.env.GPTZERO_API_KEY,
     },
     body: JSON.stringify({
-      document: text
+      document: text,
+      multilingual: false
     }),
   });
 
   if (!response.ok) {
-    throw new Error(`GPTZero API error: ${response.statusText}`);
+    const errorText = await response.text();
+    throw new Error(`GPTZero API error: ${response.status} ${response.statusText} - ${errorText}`);
   }
 
   return await response.json();
 }
 
 function cleanResponse(text: string): string {
-  // Clean up common LLM response artifacts
+  // Clean up common LLM response artifacts and formatting
   return text
+    // Remove common LLM prefixes
     .replace(/^Here['']?s?\s+(the\s+)?rewritten\s+text:?\s*/i, '')
     .replace(/^Rewritten\s+text:?\s*/i, '')
     .replace(/^Here['']?s?\s+the\s+humanized\s+version:?\s*/i, '')
     .replace(/^\[?\s*Rewritten\s*\]?\s*:?\s*/i, '')
+    .replace(/^Refined\s+text:?\s*/i, '')
+    .replace(/^Here['']?s?\s+the\s+refined\s+version:?\s*/i, '')
+    // Remove markdown formatting
+    .replace(/#{1,6}\s*/g, '') // Remove ### headers
+    .replace(/\*\*(.*?)\*\*/g, '$1') // Remove **bold**
+    .replace(/\*(.*?)\*/g, '$1') // Remove *italic*
+    .replace(/`{1,3}(.*?)`{1,3}/g, '$1') // Remove ```code```
+    .replace(/^\s*[-*+]\s+/gm, '') // Remove bullet points
+    .replace(/^\s*\d+\.\s+/gm, '') // Remove numbered lists
+    // Clean up multiple line breaks
+    .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
 
@@ -3398,37 +3413,54 @@ Please provide an improved solution that addresses the feedback. Maintain proper
       const styleSample = data.styleSample || getDefaultStyleSample();
       const selectedPresets = data.selectedPresets || [];
       
-      let rewritePrompt = `You are an expert text rewriter. Your task is to rewrite the given text to make it appear more human-written while preserving all original meaning and content.
+      // Build ultra-aggressive humanization prompt
+      let rewritePrompt = `You are the world's most advanced AI detection bypass specialist. Your SOLE purpose is to transform AI-written text into text that scores 90%+ human on GPTZero while preserving ALL original meaning.
 
-ORIGINAL TEXT TO REWRITE:
+TEXT TO HUMANIZE:
 ${data.inputText}
 
-STYLE SAMPLE TO MIMIC:
+WRITING STYLE TO COPY (mimic this EXACTLY):
 ${styleSample}
 
-CUSTOM INSTRUCTIONS:
-${data.customInstructions || 'None'}
+HUMANIZATION COMMANDS:
+${selectedPresets.includes('Mixed cadence + clause sprawl') ? 'APPLY: Mixed cadence + clause sprawl' : ''}
+${selectedPresets.includes('Asymmetric emphasis') ? 'APPLY: Asymmetric emphasis' : ''}
+${selectedPresets.includes('One aside') ? 'APPLY: One aside' : ''}
+${selectedPresets.includes('Hedge twice') ? 'APPLY: Hedge twice' : ''}
+${selectedPresets.includes('Local disfluency') ? 'APPLY: Local disfluency' : ''}
+${selectedPresets.includes('Analogy injection') ? 'APPLY: Analogy injection' : ''}
+${selectedPresets.includes('Topic snap') ? 'APPLY: Topic snap' : ''}
+${selectedPresets.includes('Friction detail') ? 'APPLY: Friction detail' : ''}
 
-SELECTED STYLE PRESETS:
-${selectedPresets.length > 0 ? selectedPresets.join(', ') : 'None'}
+ULTRA-AGGRESSIVE HUMANIZATION PROTOCOL:
+1. Copy the style sample's voice DNA - every rhythm, pattern, and quirk
+2. Destroy all AI patterns: no perfect parallel structure, no clinical tone
+3. Add human imperfections: slight redundancies, natural hesitations
+4. Use conversational elements from the style sample
+5. Break sentences mid-thought with em-dashes or parentheses
+6. Add subtle uncertainty: "seems like," "appears to," "might be"
+7. Use the style sample's exact vocabulary level and sentence complexity
+8. Include natural flow disruptions that humans create
+9. Mirror the style sample's personality and voice exactly
 
-CRITICAL INSTRUCTIONS:
-1. Rewrite the text to match the style and tone of the style sample with surgical precision
-2. Preserve ALL original meaning, facts, and content
-3. Apply the selected style presets if any
-4. Make the text appear naturally human-written
-5. Vary sentence structure and length
-6. Use natural language patterns and occasional imperfections
-7. DO NOT add new information or change the core message
-8. Respond with ONLY the rewritten text, no commentary
+ANTI-AI DETECTION TACTICS:
+- Eliminate all AI-typical phrasings and structures
+- Use irregular sentence rhythms matching the style sample
+- Add natural human thinking patterns
+- Include conversational asides that feel authentic
+- Break perfect logical flow occasionally
+- Use the style sample's exact tone and mannerisms
 
-Rewritten text:`;
+${data.customInstructions ? `ADDITIONAL INSTRUCTIONS: ${data.customInstructions}` : ''}
 
-      // Process each chunk
+CRITICAL: Output ONLY the rewritten text. No headers, no formatting, no commentary. Make it sound like the SAME PERSON who wrote the style sample.`;
+
+      // Process each chunk with multi-pass humanization
       const processedChunks = [];
       for (let i = 0; i < chunks.length; i++) {
-        const chunkPrompt = rewritePrompt.replace(data.inputText, chunks[i]);
+        let chunkPrompt = rewritePrompt.replace(data.inputText, chunks[i]);
         
+        // First pass - Initial humanization
         let chunkResult: {response: string};
         switch (data.llmProvider) {
           case 'anthropic':
@@ -3447,8 +3479,52 @@ Rewritten text:`;
             chunkResult = await processWithAnthropic(chunkPrompt);
         }
 
-        const cleanedOutput = cleanResponse(chunkResult.response);
-        processedChunks.push(cleanedOutput);
+        let firstPassResult = cleanResponse(chunkResult.response);
+        
+        // Second pass - Nuclear-level humanization
+        const secondPassPrompt = `FINAL HUMANIZATION PASS - Make this text score 95%+ human on GPTZero.
+
+CURRENT TEXT: ${firstPassResult}
+
+STYLE DNA TO CLONE: ${styleSample}
+
+NUCLEAR HUMANIZATION PROTOCOL:
+1. Completely eliminate ALL AI-typical patterns and phrasings
+2. Clone the style sample's voice - copy their exact rhythm, word choices, and flow
+3. Add natural human thinking interruptions and asides
+4. Include conversational elements that feel completely authentic
+5. Use irregular sentence patterns that break AI predictability
+6. Add subtle human imperfections and natural redundancies
+7. Include uncertainty markers naturally: "seems," "appears," "might"
+8. Break up perfect logical flow with human-like tangents
+9. Use the style sample's exact personality and quirks
+10. Make it sound like the SAME PERSON wrote both texts
+
+CRITICAL: Remove ALL markdown formatting. Output ONLY clean, natural text with NO ### headers, NO **bold**, NO formatting. Just natural human writing that matches the style sample perfectly.
+
+Make this completely undetectable as AI-written:`;
+
+        // Execute second pass
+        let secondPassResult: {response: string};
+        switch (data.llmProvider) {
+          case 'anthropic':
+            secondPassResult = await processWithAnthropic(secondPassPrompt);
+            break;
+          case 'openai':
+            secondPassResult = await processWithOpenAI(secondPassPrompt);
+            break;
+          case 'deepseek':
+            secondPassResult = await processDirectWithDeepSeek(secondPassPrompt);
+            break;
+          case 'perplexity':
+            secondPassResult = await processWithPerplexity(secondPassPrompt);
+            break;
+          default:
+            secondPassResult = await processWithAnthropic(secondPassPrompt);
+        }
+
+        const finalChunkResult = cleanResponse(secondPassResult.response);
+        processedChunks.push(finalChunkResult);
       }
 
       // Combine chunks
