@@ -2559,11 +2559,12 @@ Use Enter to send your message, or Shift+Enter for new lines."
                 className="min-h-[300px] resize-none"
               />
               
-              <FileUpload
-                onFileSelect={handleRewriteFileUpload}
-                accept=".pdf,.doc,.docx,.txt"
-                className="mt-2"
-              />
+              <div className="mt-2">
+                <FileUpload
+                  onFileSelect={handleRewriteFileUpload}
+                  accept=".pdf,.doc,.docx,.txt"
+                />
+              </div>
               
               {rewriteInputText.length > 2500 && (
                 <div className="bg-blue-50 p-3 rounded-md">
@@ -2616,11 +2617,12 @@ Use Enter to send your message, or Shift+Enter for new lines."
                 className="min-h-[300px] resize-none"
               />
               
-              <FileUpload
-                onFileSelect={handleStyleSampleFileUpload}
-                accept=".pdf,.doc,.docx,.txt"
-                className="mt-2"
-              />
+              <div className="mt-2">
+                <FileUpload
+                  onFileSelect={handleStyleSampleFileUpload}
+                  accept=".pdf,.doc,.docx,.txt"
+                />
+              </div>
               
               {/* Writing Samples Dropdown */}
               <div className="mt-4">

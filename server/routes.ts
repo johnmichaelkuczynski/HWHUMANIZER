@@ -3414,29 +3414,29 @@ Please provide an improved solution that addresses the feedback. Maintain proper
       const selectedPresets = data.selectedPresets || [];
       
       // Build nuclear-level humanization prompt that actually rewrites the provided text
-      let rewritePrompt = `CRITICAL TASK: You must REWRITE the provided text to make it undetectable by AI detection systems while keeping ALL the original meaning and content.
+      let rewritePrompt = `CRITICAL TASK: You must REWRITE the provided text to make it undetectable by AI detection systems while PRESERVING 100% of the original meaning and content.
 
-ORIGINAL TEXT TO REWRITE (keep all the same ideas, facts, and content):
+ORIGINAL TEXT TO REWRITE:
 "${data.inputText}"
 
 WRITING STYLE TO COPY:
 "${styleSample}"
 
-${selectedPresets.length > 0 ? `HUMANIZATION TECHNIQUES: ${selectedPresets.join(', ')}` : ''}
+${selectedPresets.length > 0 ? `APPLY THESE HUMANIZATION TECHNIQUES: ${selectedPresets.join(', ')}` : ''}
 
-REWRITING RULES:
-1. Keep 100% of the original content, ideas, and facts from the input text above
-2. Change ONLY the writing style to match the style sample
-3. Use the style sample's voice, rhythm, and sentence patterns
-4. Add natural human imperfections: slight redundancies, hesitations
-5. Include uncertainty markers: "seems," "appears," "might," "probably"
-6. Break perfect AI patterns with natural disfluencies
-7. Use irregular sentence lengths and structures
-8. Add conversational elements that sound authentic
-9. Include parenthetical asides or em-dash interruptions
-10. Make it sound like the style sample author wrote about the original topic
+MANDATORY REWRITING RULES:
+1. PRESERVE 100% of the original content, ideas, facts, and topic from the input text
+2. Change ONLY the writing style, voice, and sentence structure to match the style sample  
+3. Use the style sample's rhythm, tone, and linguistic patterns
+4. Add natural human writing variations: varied sentence lengths, natural flow
+5. Include subtle human markers: "it seems," "perhaps," "tends to," occasional hedging
+6. Break rigid AI patterns with organic sentence structures
+7. Use conversational transitions and natural connectors
+8. Add authentic human touches like brief asides or clarifications
+9. Make it sound like the style sample author wrote about the ORIGINAL topic
+10. Never change the subject matter - only change HOW it's written
 
-CRITICAL: You MUST rewrite the provided text about the SAME topic (economics/monetary policy). Do NOT change the subject matter. Keep all the same concepts and ideas but make them sound naturally human-written in the style sample's voice.
+CRITICAL: You MUST rewrite about the EXACT SAME TOPIC as the original text. Keep all concepts, facts, and ideas identical. Only change the writing style to sound human.
 
 ${data.customInstructions ? `ADDITIONAL INSTRUCTIONS: ${data.customInstructions}` : ''}
 
