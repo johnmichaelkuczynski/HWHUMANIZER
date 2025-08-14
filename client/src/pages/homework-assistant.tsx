@@ -59,7 +59,7 @@ export default function HomeworkAssistant() {
   const [rewriteInputText, setRewriteInputText] = useState("");
   const [styleSampleText, setStyleSampleText] = useState("");
   const [customInstructions, setCustomInstructions] = useState("");
-  const [selectedWritingSample, setSelectedWritingSample] = useState("formal-relationships");
+  const [selectedWritingSample, setSelectedWritingSample] = useState("");
   const [selectedStylePresets, setSelectedStylePresets] = useState<string[]>([]);
   const [rewriteLlmProvider, setRewriteLlmProvider] = useState("anthropic");
   const [rewrittenText, setRewrittenText] = useState("");
@@ -2653,22 +2653,24 @@ Use Enter to send your message, or Shift+Enter for new lines."
                 />
               </div>
               
-              {/* Writing Samples Dropdown */}
-              <div className="mt-4">
-                <label className="text-sm font-medium mb-2 block">Or Select a Pre-made Sample</label>
-                <Select value={selectedWritingSample} onValueChange={setSelectedWritingSample}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Choose a writing sample..." />
-                  </SelectTrigger>
-                  <SelectContent className="max-h-60">
-                    <SelectItem value="formal-relationships">Formal and Functional Relationships (Default)</SelectItem>
-                    <SelectItem value="explanatory-efficiency">Alternative Account of Explanatory Efficiency</SelectItem>
-                    <SelectItem value="rational-belief">Rational Belief and Underlying Structure</SelectItem>
-                    <SelectItem value="hume-induction">Hume, Induction, and Logic of Explanation</SelectItem>
-                    <SelectItem value="explanatory-goodness">Explanatory Goodness vs Correctness</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
+              {/* Writing Samples Dropdown - Only show when Box B is empty */}
+              {!styleSampleText && (
+                <div className="mt-4">
+                  <label className="text-sm font-medium mb-2 block">Or Select a Pre-made Sample</label>
+                  <Select value={selectedWritingSample} onValueChange={setSelectedWritingSample}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Choose a writing sample..." />
+                    </SelectTrigger>
+                    <SelectContent className="max-h-60">
+                      <SelectItem value="formal-relationships">Formal and Functional Relationships</SelectItem>
+                      <SelectItem value="explanatory-efficiency">Alternative Account of Explanatory Efficiency</SelectItem>
+                      <SelectItem value="rational-belief">Rational Belief and Underlying Structure</SelectItem>
+                      <SelectItem value="hume-induction">Hume, Induction, and Logic of Explanation</SelectItem>
+                      <SelectItem value="explanatory-goodness">Explanatory Goodness vs Correctness</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
             </div>
           </Card>
 
@@ -2798,13 +2800,19 @@ Use Enter to send your message, or Shift+Enter for new lines."
           <Card className="p-6">
             <div className="space-y-4">
               <h4 className="font-medium">Style Presets</h4>
-              <div className="text-xs text-gray-600 mb-2">
-                Options 1-8 are most effective for humanization
-              </div>
+              {styleSampleText ? (
+                <div className="text-xs text-orange-600 mb-2 font-medium">
+                  ⚠️ Presets disabled - Using Box B style sample instead
+                </div>
+              ) : (
+                <div className="text-xs text-gray-600 mb-2">
+                  Options 1-8 are most effective for humanization
+                </div>
+              )}
               
               <div className="space-y-2 max-h-60 overflow-y-auto">
-                {/* Most Important Presets (1-8) */}
-                <div className="bg-yellow-50 p-2 rounded border">
+                {/* Most Important Presets (1-8) - Disabled when Box B has content */}
+                <div className={`bg-yellow-50 p-2 rounded border ${styleSampleText ? 'opacity-50' : ''}`}>
                   <div className="text-xs font-medium text-yellow-800 mb-2">Most Effective for Humanizing:</div>
                   {[
                     { id: 'mixed-cadence', label: 'Mixed cadence + clause sprawl', desc: 'Alternate short and long sentences; allow some long sentences to wander with extra clauses.' },
@@ -2816,9 +2824,10 @@ Use Enter to send your message, or Shift+Enter for new lines."
                     { id: 'topic-snap', label: 'Topic snap', desc: 'Abruptly shift focus once, then return.' },
                     { id: 'friction-detail', label: 'Friction detail', desc: 'Drop in a small, seemingly unnecessary but real-world-plausible detail.' }
                   ].map((preset) => (
-                    <label key={preset.id} className="flex items-start space-x-2 text-xs cursor-pointer">
+                    <label key={preset.id} className={`flex items-start space-x-2 text-xs ${styleSampleText ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
                       <input
                         type="checkbox"
+                        disabled={!!styleSampleText}
                         checked={selectedStylePresets.includes(preset.id)}
                         onChange={(e) => {
                           if (e.target.checked) {
@@ -2837,8 +2846,8 @@ Use Enter to send your message, or Shift+Enter for new lines."
                   ))}
                 </div>
                 
-                {/* Additional Style Options */}
-                <div className="space-y-1">
+                {/* Additional Style Options - Disabled when Box B has content */}
+                <div className={`space-y-1 ${styleSampleText ? 'opacity-50' : ''}`}>
                   <div className="text-xs font-medium text-gray-700 mb-1">Additional Options:</div>
                   {[
                     { id: 'compression-light', label: 'Compression — light (−15%)', desc: 'Cut filler; merge short clauses; keep meaning.' },
@@ -2862,9 +2871,10 @@ Use Enter to send your message, or Shift+Enter for new lines."
                     { id: 'lean-sharp', label: 'Lean & Sharp', desc: 'Compression-medium + mixed cadence + imply one step + kill stock transitions.' },
                     { id: 'analytic', label: 'Analytic', desc: 'Clause surgery + front-load claim + scope check + exact nouns + no lists.' }
                   ].map((preset) => (
-                    <label key={preset.id} className="flex items-start space-x-2 text-xs cursor-pointer">
+                    <label key={preset.id} className={`flex items-start space-x-2 text-xs ${styleSampleText ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
                       <input
                         type="checkbox"
+                        disabled={!!styleSampleText}
                         checked={selectedStylePresets.includes(preset.id)}
                         onChange={(e) => {
                           if (e.target.checked) {

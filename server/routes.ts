@@ -3507,16 +3507,30 @@ Please provide an improved solution that addresses the feedback. Maintain proper
         console.error('Input AI detection failed:', error);
       }
 
-      // Create rewrite prompt
+      // Force pure style matching - no presets when Box B has content
       const styleSample = data.styleSample || getDefaultStyleSample();
-      const selectedPresets = data.selectedPresets || [];
+      const selectedPresets = data.styleSample ? [] : (data.selectedPresets || []); // Clear presets if Box B has content
       
-      // Build ultra-direct prompt
-      let rewritePrompt = `TEXT: ${data.inputText}
-STYLE: ${styleSample}
-${data.customInstructions ? `CUSTOM: ${data.customInstructions}` : ''}
+      // Build pure style matching prompt
+      let rewritePrompt = `Rewrite the following text to preserve content and structure while matching the style sample.
 
-Rewrite TEXT using STYLE:`;
+TEXT A: ${data.inputText}
+
+STYLE SAMPLE B: ${styleSample}
+
+${data.customInstructions ? `CUSTOM INSTRUCTIONS: ${data.customInstructions}` : ''}
+
+Match style to B at the level of:
+- Sentence length and rhythm
+- Diction and register  
+- Punctuation habits
+- Hedges/intensifiers
+- Paragraphing
+- Keep length within ±10% of A
+- Keep technical terms from A
+- Do not summarize or add facts
+
+Rewritten text:`;
 
       // Process each chunk with multi-pass humanization
       const processedChunks = [];
