@@ -700,7 +700,8 @@ async function processWithAnthropicChat(message: string, conversationHistory: Ar
 async function processRewriteWithAnthropic(prompt: string): Promise<{response: string}> {
   try {
     const message = await anthropic.messages.create({
-      max_tokens: 4000,
+      max_tokens: 1000,
+      system: "You are a style matching tool. Only output the rewritten text. No explanations, no commentary, no analysis. Just rewrite the text to match the target style.",
       messages: [{ 
         role: "user", 
         content: prompt
@@ -3510,29 +3511,12 @@ Please provide an improved solution that addresses the feedback. Maintain proper
       const styleSample = data.styleSample || getDefaultStyleSample();
       const selectedPresets = data.selectedPresets || [];
       
-      // Build nuclear-level humanization prompt that actually rewrites the provided text
-      let rewritePrompt = `You are a human writer. Rewrite the following text to bypass AI detection while preserving all meaning.
+      // Build ultra-direct prompt
+      let rewritePrompt = `TEXT: ${data.inputText}
+STYLE: ${styleSample}
+${data.customInstructions ? `CUSTOM: ${data.customInstructions}` : ''}
 
-TEXT TO REWRITE:
-${data.inputText}
-
-STYLE TO MATCH:
-${styleSample}
-
-${selectedPresets.length > 0 ? `HUMANIZATION METHODS: ${selectedPresets.join(', ')}` : ''}
-
-REWRITE RULES:
-• Keep every fact, idea, and concept from the original text
-• Change the writing style to match the style sample
-• Add natural human imperfections: hesitations, slight repetitions
-• Use varied sentence lengths and structures
-• Include human markers: "seems," "appears," "tends to," "perhaps"
-• Add conversational elements and natural transitions
-• Break AI patterns with organic flow
-
-${data.customInstructions ? `SPECIAL INSTRUCTIONS: ${data.customInstructions}` : ''}
-
-DO NOT explain what you're doing. DO NOT add commentary. DO NOT say "Here's my rewrite." Just output the rewritten text directly:`;
+Rewrite TEXT using STYLE:`;
 
       // Process each chunk with multi-pass humanization
       const processedChunks = [];
@@ -3560,47 +3544,8 @@ DO NOT explain what you're doing. DO NOT add commentary. DO NOT say "Here's my r
 
         let firstPassResult = cleanResponse(chunkResult.response);
         
-        // Second pass - Final humanization while preserving content
-        const secondPassPrompt = `Polish this text to sound completely human while keeping all meaning intact.
-
-TEXT TO IMPROVE:
-${firstPassResult}
-
-STYLE TO MATCH:
-${styleSample}
-
-Make it sound natural by:
-• Adding human hesitations and imperfections
-• Using conversational markers: "well," "you know," "perhaps"
-• Including natural redundancies
-• Varying sentence rhythms
-• Adding parenthetical thoughts
-• Using the style sample's voice and tone
-
-${data.customInstructions ? `ADDITIONAL NOTES: ${data.customInstructions}` : ''}
-
-Output only the improved text with no commentary:`;
-
-        // Execute second pass
-        let secondPassResult: {response: string};
-        switch (data.llmProvider) {
-          case 'anthropic':
-            secondPassResult = await processRewriteWithAnthropic(secondPassPrompt);
-            break;
-          case 'openai':
-            secondPassResult = await processRewriteWithOpenAI(secondPassPrompt);
-            break;
-          case 'deepseek':
-            secondPassResult = await processRewriteWithDeepSeek(secondPassPrompt);
-            break;
-          case 'perplexity':
-            secondPassResult = await processRewriteWithPerplexity(secondPassPrompt);
-            break;
-          default:
-            secondPassResult = await processRewriteWithAnthropic(secondPassPrompt);
-        }
-
-        const finalChunkResult = cleanResponse(secondPassResult.response);
+        // Use single pass result directly
+        const finalChunkResult = cleanResponse(firstPassResult);
         processedChunks.push(finalChunkResult);
       }
 
