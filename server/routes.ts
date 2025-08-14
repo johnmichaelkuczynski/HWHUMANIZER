@@ -683,7 +683,7 @@ async function processWithAnthropicChat(message: string, conversationHistory: Ar
     });
 
     const response = await anthropic.messages.create({
-      model: "claude-3-sonnet-20240229",
+      model: "claude-3-5-sonnet-20241022",
       max_tokens: 4000,
       messages: messages
     });
@@ -693,6 +693,103 @@ async function processWithAnthropicChat(message: string, conversationHistory: Ar
   } catch (error) {
     console.error('Anthropic chat error:', error);
     throw new Error('Failed to process chat with Anthropic');
+  }
+}
+
+// Dedicated rewrite functions that bypass homework prompts
+async function processRewriteWithAnthropic(prompt: string): Promise<{response: string}> {
+  try {
+    const message = await anthropic.messages.create({
+      max_tokens: 4000,
+      messages: [{ 
+        role: "user", 
+        content: prompt
+      }],
+      model: "claude-3-5-sonnet-20241022"
+    });
+
+    const responseText = message.content[0]?.type === 'text' ? message.content[0].text : 'No response generated';
+    return { response: responseText };
+  } catch (error) {
+    console.error('Anthropic rewrite error:', error);
+    throw new Error('Failed to process rewrite with Anthropic');
+  }
+}
+
+async function processRewriteWithOpenAI(prompt: string): Promise<{response: string}> {
+  try {
+    const response = await openai.chat.completions.create({
+      model: "gpt-4o", // the newest OpenAI model is "gpt-4o" which was released May 13, 2024. do not change this unless explicitly requested by the user
+      messages: [{ role: "user", content: prompt }],
+      max_tokens: 4000,
+      temperature: 0.7,
+    });
+
+    const responseText = response.choices[0]?.message?.content || 'No response generated';
+    return { response: responseText };
+  } catch (error) {
+    console.error('OpenAI rewrite error:', error);
+    throw new Error('Failed to process rewrite with OpenAI');
+  }
+}
+
+async function processRewriteWithDeepSeek(prompt: string): Promise<{response: string}> {
+  try {
+    const response = await fetch('https://api.deepseek.com/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${process.env.DEEPSEEK_API_KEY}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: 'deepseek-chat',
+        messages: [{ role: 'user', content: prompt }],
+        max_tokens: 4000,
+        temperature: 0.7,
+        stream: false,
+      }),
+    });
+
+    if (!response.ok) {
+      throw new Error(`DeepSeek API error: ${response.status}`);
+    }
+
+    const data = await response.json();
+    const responseText = data.choices[0]?.message?.content || 'No response generated';
+    return { response: responseText };
+  } catch (error) {
+    console.error('DeepSeek rewrite error:', error);
+    throw new Error('Failed to process rewrite with DeepSeek');
+  }
+}
+
+async function processRewriteWithPerplexity(prompt: string): Promise<{response: string}> {
+  try {
+    const response = await fetch('https://api.perplexity.ai/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${process.env.PERPLEXITY_API_KEY || process.env.VITE_PERPLEXITY_API_KEY || "default_key"}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: 'llama-3.1-sonar-small-128k-online',
+        messages: [{ role: 'user', content: prompt }],
+        max_tokens: 4000,
+        temperature: 0.7,
+        stream: false,
+      }),
+    });
+
+    if (!response.ok) {
+      throw new Error(`Perplexity API error: ${response.status}`);
+    }
+
+    const data = await response.json();
+    const responseText = data.choices[0]?.message?.content || 'No response generated';
+    return { response: responseText };
+  } catch (error) {
+    console.error('Perplexity rewrite error:', error);
+    throw new Error('Failed to process rewrite with Perplexity');
   }
 }
 
@@ -3414,33 +3511,28 @@ Please provide an improved solution that addresses the feedback. Maintain proper
       const selectedPresets = data.selectedPresets || [];
       
       // Build nuclear-level humanization prompt that actually rewrites the provided text
-      let rewritePrompt = `CRITICAL TASK: You must REWRITE the provided text to make it undetectable by AI detection systems while PRESERVING 100% of the original meaning and content.
+      let rewritePrompt = `You are a human writer. Rewrite the following text to bypass AI detection while preserving all meaning.
 
-ORIGINAL TEXT TO REWRITE:
-"${data.inputText}"
+TEXT TO REWRITE:
+${data.inputText}
 
-WRITING STYLE TO COPY:
-"${styleSample}"
+STYLE TO MATCH:
+${styleSample}
 
-${selectedPresets.length > 0 ? `APPLY THESE HUMANIZATION TECHNIQUES: ${selectedPresets.join(', ')}` : ''}
+${selectedPresets.length > 0 ? `HUMANIZATION METHODS: ${selectedPresets.join(', ')}` : ''}
 
-MANDATORY REWRITING RULES:
-1. PRESERVE 100% of the original content, ideas, facts, and topic from the input text
-2. Change ONLY the writing style, voice, and sentence structure to match the style sample  
-3. Use the style sample's rhythm, tone, and linguistic patterns
-4. Add natural human writing variations: varied sentence lengths, natural flow
-5. Include subtle human markers: "it seems," "perhaps," "tends to," occasional hedging
-6. Break rigid AI patterns with organic sentence structures
-7. Use conversational transitions and natural connectors
-8. Add authentic human touches like brief asides or clarifications
-9. Make it sound like the style sample author wrote about the ORIGINAL topic
-10. Never change the subject matter - only change HOW it's written
+REWRITE RULES:
+• Keep every fact, idea, and concept from the original text
+• Change the writing style to match the style sample
+• Add natural human imperfections: hesitations, slight repetitions
+• Use varied sentence lengths and structures
+• Include human markers: "seems," "appears," "tends to," "perhaps"
+• Add conversational elements and natural transitions
+• Break AI patterns with organic flow
 
-CRITICAL: You MUST rewrite about the EXACT SAME TOPIC as the original text. Keep all concepts, facts, and ideas identical. Only change the writing style to sound human.
+${data.customInstructions ? `SPECIAL INSTRUCTIONS: ${data.customInstructions}` : ''}
 
-${data.customInstructions ? `ADDITIONAL INSTRUCTIONS: ${data.customInstructions}` : ''}
-
-Output ONLY the rewritten version with no formatting or commentary:`;
+DO NOT explain what you're doing. DO NOT add commentary. DO NOT say "Here's my rewrite." Just output the rewritten text directly:`;
 
       // Process each chunk with multi-pass humanization
       const processedChunks = [];
@@ -3451,61 +3543,61 @@ Output ONLY the rewritten version with no formatting or commentary:`;
         let chunkResult: {response: string};
         switch (data.llmProvider) {
           case 'anthropic':
-            chunkResult = await processWithAnthropic(chunkPrompt);
+            chunkResult = await processRewriteWithAnthropic(chunkPrompt);
             break;
           case 'openai':
-            chunkResult = await processWithOpenAI(chunkPrompt);
+            chunkResult = await processRewriteWithOpenAI(chunkPrompt);
             break;
           case 'deepseek':
-            chunkResult = await processDirectWithDeepSeek(chunkPrompt);
+            chunkResult = await processRewriteWithDeepSeek(chunkPrompt);
             break;
           case 'perplexity':
-            chunkResult = await processWithPerplexity(chunkPrompt);
+            chunkResult = await processRewriteWithPerplexity(chunkPrompt);
             break;
           default:
-            chunkResult = await processWithAnthropic(chunkPrompt);
+            chunkResult = await processRewriteWithAnthropic(chunkPrompt);
         }
 
         let firstPassResult = cleanResponse(chunkResult.response);
         
         // Second pass - Final humanization while preserving content
-        const secondPassPrompt = `FINAL PASS: Polish this text to score 95%+ human on GPTZero while keeping ALL content exactly the same.
+        const secondPassPrompt = `Polish this text to sound completely human while keeping all meaning intact.
 
-TEXT TO REFINE: "${firstPassResult}"
+TEXT TO IMPROVE:
+${firstPassResult}
 
-STYLE TO MATCH: "${styleSample}"
+STYLE TO MATCH:
+${styleSample}
 
-FINAL REFINEMENT RULES:
-1. Keep 100% of the content and meaning from the text above
-2. Polish the writing style to match the style sample perfectly
-3. Add natural human touches: slight hesitations, conversational elements
-4. Include uncertainty markers where natural: "seems," "appears," "might"
-5. Use irregular sentence rhythms matching the style sample
-6. Add parenthetical asides or em-dash interruptions naturally
-7. Include subtle redundancies that humans naturally make
-8. Break perfect AI patterns with authentic disfluencies
-9. Make it sound like the style sample author wrote this content
-10. Remove ANY markdown formatting (no ###, no **, no formatting)
+Make it sound natural by:
+• Adding human hesitations and imperfections
+• Using conversational markers: "well," "you know," "perhaps"
+• Including natural redundancies
+• Varying sentence rhythms
+• Adding parenthetical thoughts
+• Using the style sample's voice and tone
 
-CRITICAL: Keep the EXACT same topic and content. Only change the writing style and add human naturalness. Output clean text with no formatting:`;
+${data.customInstructions ? `ADDITIONAL NOTES: ${data.customInstructions}` : ''}
+
+Output only the improved text with no commentary:`;
 
         // Execute second pass
         let secondPassResult: {response: string};
         switch (data.llmProvider) {
           case 'anthropic':
-            secondPassResult = await processWithAnthropic(secondPassPrompt);
+            secondPassResult = await processRewriteWithAnthropic(secondPassPrompt);
             break;
           case 'openai':
-            secondPassResult = await processWithOpenAI(secondPassPrompt);
+            secondPassResult = await processRewriteWithOpenAI(secondPassPrompt);
             break;
           case 'deepseek':
-            secondPassResult = await processDirectWithDeepSeek(secondPassPrompt);
+            secondPassResult = await processRewriteWithDeepSeek(secondPassPrompt);
             break;
           case 'perplexity':
-            secondPassResult = await processWithPerplexity(secondPassPrompt);
+            secondPassResult = await processRewriteWithPerplexity(secondPassPrompt);
             break;
           default:
-            secondPassResult = await processWithAnthropic(secondPassPrompt);
+            secondPassResult = await processRewriteWithAnthropic(secondPassPrompt);
         }
 
         const finalChunkResult = cleanResponse(secondPassResult.response);
