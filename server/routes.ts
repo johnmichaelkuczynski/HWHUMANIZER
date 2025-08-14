@@ -33,11 +33,11 @@ const upload = multer({
 
 // Initialize LLM clients
 const anthropic = new Anthropic({
-  apiKey: process.env.ANTHROPIC_API_KEY || process.env.VITE_ANTHROPIC_API_KEY || "default_key",
+  apiKey: process.env.ANTHROPIC_API_KEY || process.env.VITE_ANTHROPIC_API_KEY ,
 });
 
 const openai = new OpenAI({ 
-  apiKey: process.env.OPENAI_API_KEY || process.env.VITE_OPENAI_API_KEY || "default_key" 
+  apiKey: process.env.OPENAI_API_KEY || process.env.VITE_OPENAI_API_KEY  
 });
 
 // Azure OpenAI client
@@ -52,7 +52,7 @@ const azureOpenAI = process.env.AZURE_OPENAI_KEY && process.env.AZURE_OPENAI_END
 
 // DeepSeek client
 const deepseek = new OpenAI({
-  apiKey: process.env.DEEPSEEK_API_KEY || process.env.VITE_DEEPSEEK_API_KEY || "default_key",
+  apiKey: process.env.DEEPSEEK_API_KEY || process.env.VITE_DEEPSEEK_API_KEY ,
   baseURL: "https://api.deepseek.com/v1"
 });
 
@@ -768,7 +768,7 @@ async function processRewriteWithPerplexity(prompt: string): Promise<{response: 
     const response = await fetch('https://api.perplexity.ai/chat/completions', {
       method: 'POST',
       headers: {
-        'Authorization': `Bearer ${process.env.PERPLEXITY_API_KEY || process.env.VITE_PERPLEXITY_API_KEY || "default_key"}`,
+        'Authorization': `Bearer ${process.env.PERPLEXITY_API_KEY || process.env.VITE_PERPLEXITY_API_KEY }`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
@@ -1188,7 +1188,7 @@ async function processWithPerplexityChat(message: string, conversationHistory: A
     const response = await fetch('https://api.perplexity.ai/chat/completions', {
       method: 'POST',
       headers: {
-        'Authorization': `Bearer ${process.env.PERPLEXITY_API_KEY || process.env.VITE_PERPLEXITY_API_KEY || "default_key"}`,
+        'Authorization': `Bearer ${process.env.PERPLEXITY_API_KEY || process.env.VITE_PERPLEXITY_API_KEY }`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
@@ -1260,7 +1260,7 @@ Generate realistic data points based on the scientific/mathematical principles i
     const response = await fetch('https://api.perplexity.ai/chat/completions', {
       method: 'POST',
       headers: {
-        'Authorization': `Bearer ${process.env.PERPLEXITY_API_KEY || process.env.VITE_PERPLEXITY_API_KEY || "default_key"}`,
+        'Authorization': `Bearer ${process.env.PERPLEXITY_API_KEY || process.env.VITE_PERPLEXITY_API_KEY }`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({

@@ -2543,13 +2543,26 @@ Use Enter to send your message, or Shift+Enter for new lines."
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="text-lg font-semibold">Box A: Text to Rewrite</h3>
-                {inputAiScore !== null && (
-                  <div className="text-sm font-medium">
-                    AI Score: <span className={inputAiScore > 70 ? 'text-green-600' : 'text-red-600'}>
-                      {inputAiScore}% Human
-                    </span>
-                  </div>
-                )}
+                <div className="flex items-center space-x-3">
+                  {inputAiScore !== null && (
+                    <div className="text-sm font-medium">
+                      AI Score: <span className={inputAiScore > 70 ? 'text-green-600' : 'text-red-600'}>
+                        {inputAiScore}% Human
+                      </span>
+                    </div>
+                  )}
+                  {rewriteInputText && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setRewriteInputText('')}
+                      className="text-red-600 hover:text-red-700 hover:bg-red-50 border-red-200 px-2"
+                      title="Clear Box A"
+                    >
+                      ✕
+                    </Button>
+                  )}
+                </div>
               </div>
               
               <Textarea
@@ -2601,13 +2614,29 @@ Use Enter to send your message, or Shift+Enter for new lines."
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="text-lg font-semibold">Box B: Style Sample</h3>
-                {styleSampleAiScore !== null && (
-                  <div className="text-sm font-medium">
-                    AI Score: <span className={styleSampleAiScore > 70 ? 'text-green-600' : 'text-red-600'}>
-                      {styleSampleAiScore}% Human
-                    </span>
-                  </div>
-                )}
+                <div className="flex items-center space-x-3">
+                  {styleSampleAiScore !== null && (
+                    <div className="text-sm font-medium">
+                      AI Score: <span className={styleSampleAiScore > 70 ? 'text-green-600' : 'text-red-600'}>
+                        {styleSampleAiScore}% Human
+                      </span>
+                    </div>
+                  )}
+                  {styleSampleText && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setStyleSampleText('');
+                        setSelectedWritingSample('');
+                      }}
+                      className="text-red-600 hover:text-red-700 hover:bg-red-50 border-red-200 px-2"
+                      title="Clear Box B"
+                    >
+                      ✕
+                    </Button>
+                  )}
+                </div>
               </div>
               
               <Textarea
@@ -2648,13 +2677,29 @@ Use Enter to send your message, or Shift+Enter for new lines."
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="text-lg font-semibold">Box C: Rewritten Text</h3>
-                {outputAiScore !== null && (
-                  <div className="text-sm font-medium">
-                    AI Score: <span className={outputAiScore > 70 ? 'text-green-600' : 'text-red-600'}>
-                      {outputAiScore}% Human
-                    </span>
-                  </div>
-                )}
+                <div className="flex items-center space-x-3">
+                  {outputAiScore !== null && (
+                    <div className="text-sm font-medium">
+                      AI Score: <span className={outputAiScore > 70 ? 'text-green-600' : 'text-red-600'}>
+                        {outputAiScore}% Human
+                      </span>
+                    </div>
+                  )}
+                  {rewrittenText && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setRewrittenText('');
+                        setOutputAiScore(null);
+                      }}
+                      className="text-red-600 hover:text-red-700 hover:bg-red-50 border-red-200 px-2"
+                      title="Clear Box C"
+                    >
+                      ✕
+                    </Button>
+                  )}
+                </div>
               </div>
               
               <div className="min-h-[300px] p-4 border rounded-md bg-gray-50">
